@@ -71,18 +71,18 @@ def test_planer_eintrag_wetterlauf_startet_minute_7_alle_3_stunden():
     eintrag = [j for j in p.jobs if j[0] is main._weather_overlay]
     assert len(eintrag) == 1
     _, trigger, kw = eintrag[0]
-    assert trigger == "cron" and kw["minute"] == 7 and kw["hour"] == "*/3", kw
-    assert main.WEATHER_CRON_MINUTE == 7
+    assert trigger == "cron" and kw["minute"] == 19 and kw["hour"] == "*/3", kw
+    assert main.WEATHER_CRON_MINUTE == 19
     karte = [j for j in p.jobs if j[0] is main._build_weather_map][0]
-    assert karte[2]["minute"] == 27, "Karten-Overlay bei Minute 27 (20 Minuten nach dem Wetterlauf)"
+    assert karte[2]["minute"] == 39, "Karten-Overlay bei Minute 39 (20 Minuten nach dem Wetterlauf)"
 
 
 def test_naechster_planlauf_ist_minute_7_und_stunde_durch_3_teilbar():
-    assert main._naechster_planlauf(_berlin(21, 30)).strftime("%H:%M") == "00:07" or \
+    assert main._naechster_planlauf(_berlin(21, 30)).strftime("%H:%M") == "00:19" or \
         main._naechster_planlauf(_berlin(21, 30)).hour == 0
-    assert main._naechster_planlauf(_berlin(9, 6)).strftime("%H:%M") == "09:07"
-    assert main._naechster_planlauf(_berlin(9, 7)).strftime("%H:%M") == "12:07"
-    assert main._naechster_planlauf(_berlin(10, 30)).strftime("%H:%M") == "12:07"
+    assert main._naechster_planlauf(_berlin(9, 18)).strftime("%H:%M") == "09:19"
+    assert main._naechster_planlauf(_berlin(9, 19)).strftime("%H:%M") == "12:19"
+    assert main._naechster_planlauf(_berlin(10, 30)).strftime("%H:%M") == "12:19"
 
 
 def test_konstante_wartezeit_ist_720_sekunden():
@@ -128,12 +128,12 @@ def test_retry_nur_einmal_auch_wenn_retry_wieder_notbremse(attrappe, planer, mon
 
 
 def test_kein_retry_wenn_planlauf_innerhalb_20_minuten(attrappe, planer, monkeypatch):
-    _feste_uhr(monkeypatch, _berlin(11, 50))     # nächster Plan-Lauf 12:07 = 17 Min entfernt
+    _feste_uhr(monkeypatch, _berlin(12, 2))      # nächster Plan-Lauf 12:19 = 17 Min entfernt
     attrappe.regel = lambda art, lat, lon: _err429()
     main._feed_cache = _feed(40)
     asyncio.run(main._weather_overlay())
     assert _retry_jobs(planer) == []
-    assert "12:07" in (main._job_status["weather"]["last_error"] or ""), main._job_status["weather"]["last_error"]
+    assert "12:19" in (main._job_status["weather"]["last_error"] or ""), main._job_status["weather"]["last_error"]
 
 
 def test_retry_bei_genau_ueber_20_minuten_bis_planlauf(attrappe, planer, monkeypatch):
@@ -197,7 +197,7 @@ def test_statustext_nennt_naechsten_planlauf_wenn_kein_retry(attrappe, planer, m
     main._feed_cache = _feed(40)
     asyncio.run(main._weather_overlay(triggered_by="notbremse-retry"))
     text = main._job_status["weather"]["last_error"] or ""
-    assert "Nächster Versuch ca. 12:07 Uhr" in text and "Wiederholungsversuch" not in text, text
+    assert "Nächster Versuch ca. 12:19 Uhr" in text and "Wiederholungsversuch" not in text, text
 
 
 def test_nachlauf_mechanismus_bleibt_unveraendert(attrappe, planer, monkeypatch):

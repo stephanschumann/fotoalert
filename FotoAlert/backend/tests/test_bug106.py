@@ -133,13 +133,13 @@ def test_cron_schedule_keeps_existing_20_minute_gap(monkeypatch):
     _, w_trigger, w_kwargs = weather_jobs[0]
     _, m_trigger, m_kwargs = map_jobs[0]
 
-    assert w_trigger == "cron" and w_kwargs.get("hour") == "*/3" and w_kwargs.get("minute") == 7, (
+    assert w_trigger == "cron" and w_kwargs.get("hour") == "*/3" and w_kwargs.get("minute") == 19, (
         f"_weather_overlay-Cron-Job veraendert: trigger={w_trigger!r}, kwargs={w_kwargs} "
-        f"— erwartet minute=7, hour='*/3' (BUG-117: nicht mehr zur vollen Stunde; Stephan-Freigabe 2026-10-20)."
+        f"— erwartet minute=19, hour='*/3' (BUG-117: nicht mehr zur vollen Stunde; Stephan-Freigabe 2026-10-20)."
     )
-    assert m_trigger == "cron" and m_kwargs.get("hour") == "*/3" and m_kwargs.get("minute") == 27, (
+    assert m_trigger == "cron" and m_kwargs.get("hour") == "*/3" and m_kwargs.get("minute") == 39, (
         f"_build_weather_map-Cron-Job veraendert: trigger={m_trigger!r}, kwargs={m_kwargs} "
-        f"— erwartet minute=27, hour='*/3' (20-Minuten-Abstand zum Wetterlauf bleibt; Stephan-Freigabe 2026-10-20)."
+        f"— erwartet minute=39, hour='*/3' (20-Minuten-Abstand zum Wetterlauf bleibt; Stephan-Freigabe 2026-10-20)."
     )
 
 

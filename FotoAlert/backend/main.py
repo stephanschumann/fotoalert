@@ -2059,9 +2059,12 @@ WEATHER_RED_CLOUDS_GRID_STEP_DEG = 0.05
 WEATHER_ABORT_AFTER_CONSECUTIVE_FAILURES = 6
 """Notbremse: Nach so vielen endgültig fehlgeschlagenen Abrufen IN FOLGE (Limit 429, Dienst nicht verfügbar,
 Verbindung abgelehnt, Zeitüberschreitung) bricht der Lauf ab. Ein einziger Erfolg setzt den Zähler zurück."""
-WEATHER_CRON_MINUTE = 7
-"""BUG-117 Nachbesserung: Minute, zu der der planmäßige Wetterlauf startet (alle 3 Stunden, Berliner Zeit). Bewusst
-NICHT die volle Stunde: zur vollen Stunde wurden 7 von 9 Läufen nach 2-6 s von der Notbremse beendet."""
+WEATHER_CRON_MINUTE = 19
+"""BUG-117 Nachbesserung / TASK-127: Minute, zu der der planmäßige Wetterlauf startet (alle 3 Stunden, Berliner Zeit).
+Bewusst NICHT die volle Stunde: zur vollen Stunde wurden 7 von 9 Läufen nach 2-6 s von der Notbremse beendet.
+TASK-127: von :07 auf :19 verschoben (Gegenprobe, ob die Notbremsen an der Minute liegen)."""
+WEATHER_MAP_CRON_MINUTE = WEATHER_CRON_MINUTE + 20
+"""TASK-127: Minute der planmäßigen Wetterkarte (alle 3 Stunden): immer 20 Minuten nach dem Wetterlauf (BUG-106), also :39."""
 WEATHER_CRON_HOUR = "*/3"
 """Stunden des planmäßigen Wetterlaufs (alle 3 Stunden: 00, 03, 06, ... Berliner Zeit)."""
 WEATHER_NOTBREMSE_RETRY_DELAY_S = 720
@@ -3221,7 +3224,7 @@ Hintergrund-Tasks und konkurrierten um Ressourcen — code-verifiziert der Grund
 warum ausgerechnet der Start-Lauf eher an das bestehende 180s-Zeitbudget
 (WEATHER_OVERLAY_MAX_TOTAL_SECONDS, BUG-99) stieß (BACKLOG.md BUG-106). Analog zum
 bereits etablierten 20-Minuten-Abstand im eingeschwungenen 3h-Cron (siehe
-_startup_setup_scheduler, Minute 7 vs. Minute 27) wird der Karten-Bau beim Start
+_startup_setup_scheduler, Minute 19 vs. Minute 39) wird der Karten-Bau beim Start
 um eine kurze Verzögerung nach hinten verschoben statt sofort parallel zu laufen.
 Bewusst deutlich kürzer als 20 Minuten (kein 3h-Rhythmus-Grund hier einschlägig,
 siehe Pre-Mortem) — lang genug, dass _weather_overlay() seine Netzwerk-Abrufe
@@ -3234,7 +3237,7 @@ async def _delayed_build_weather_map() -> None:
 
     Nur für den Start-Pfad relevant — der 3h-Cron ruft _build_weather_map()
     weiterhin direkt über den Scheduler auf (eigener, dort bereits bestehender
-    Abstand: Minute 27 gegenüber Minute 7 des Wetterlaufs, d. h. 20 Minuten).
+    Abstand: Minute 39 gegenüber Minute 19 des Wetterlaufs, d. h. 20 Minuten).
     """
     await asyncio.sleep(_STARTUP_WEATHER_MAP_DELAY_S)
     await _build_weather_map()
@@ -4499,8 +4502,8 @@ def _startup_setup_scheduler(_precompute_mode: str) -> None:
     scheduler.add_job(_run_qa_pass, "cron", hour=1, minute=0)   # täglich 01:00 (großer Puffer vor Recompute 05:30)
     scheduler.add_job(_functools.partial(_run_precompute, _precompute_mode),
                       "cron", hour=5, minute=30)   # täglich 05:30 (On-Demand: nur Feed)
-    scheduler.add_job(_weather_overlay,  "cron", minute=WEATHER_CRON_MINUTE, hour=WEATHER_CRON_HOUR) # alle 3h, Minute 7 (BUG-117: nicht zur vollen Stunde)
-    scheduler.add_job(_build_weather_map, "cron", minute=27, hour="*/3") # US-112: Karten-Overlay alle 3h (BUG-117: Minute 27, 20 Min. nach dem Wetterlauf um :07)
+    scheduler.add_job(_weather_overlay,  "cron", minute=WEATHER_CRON_MINUTE, hour=WEATHER_CRON_HOUR) # alle 3h, Minute 19 (BUG-117: nicht zur vollen Stunde; TASK-127: von :07 verschoben)
+    scheduler.add_job(_build_weather_map, "cron", minute=WEATHER_MAP_CRON_MINUTE, hour="*/3") # US-112: Karten-Overlay alle 3h (TASK-127: Minute 39, 20 Min. nach dem Wetterlauf um :19)
     scheduler.add_job(_refresh_discover, "cron", hour=5,  minute=45)   # täglich 05:45 (nach precompute)
     scheduler.start()
 

@@ -30,9 +30,9 @@ Kurzanleitung - Reihenfolge der Schritte (Wiederholungsmessung):
 
 Neustartzeitpunkt-Regel: nach Ende der Wetterkarte (~43 min nach Planlaufbeginn), >35 min vor dem naechsten Planlauf
 (Wetter-Cron Minute 19 alle 3 h Berlin; Vorberechnung 05:30 Berlin).
-  Fundstellen in backend/main.py: Scheduler laeuft in Europe/Berlin (Z. 509); Wetter-Planlauf Minute 19 alle 3 h
-  (Z. 2066-2072 und 4509); Vorberechnung taeglich 05:30 (Z. 4507-4508); Wetterkarte Minute 39 alle 3 h (Z. 4510);
-  Entdecken/Scout taeglich 05:45 (Z. 4511); QA-Lauf taeglich 01:00 (Z. 4506); Wiederholungsversuch "notbremse-retry" (Z. 2080).
+  Fundstellen in backend/main.py: Scheduler laeuft in Europe/Berlin (Z. 505); Wetter-Planlauf Minute 19 alle 3 h
+  (Z. 2062-2068 und 4505); Vorberechnung taeglich 05:30 (Z. 4503-4504); Wetterkarte Minute 39 alle 3 h (Z. 4506);
+  Entdecken/Scout taeglich 05:45 (Z. 4507); QA-Lauf taeglich 01:00 (Z. 4502); Wiederholungsversuch "notbremse-retry" (Z. 2076).
 
 Ausgabeordner: Standard FotoAlert/_to_delete/messung_<JJJJ-MM-TT>/ (relativ zum Projektordner, ueber den Skriptpfad
   ermittelt; wird bei Bedarf angelegt). Ueberschreibbar: Option --ausgabe ORDNER oder Umgebungsvariable FA_OUT
@@ -417,13 +417,13 @@ WDH_LOG_VORLAUF_S = int(os.environ.get("FA_WDH_LOG_VORLAUF_S", "15"))    # Log b
 BERLIN_OK = BERLIN is not timezone.utc
 BESONDERE_PRAEFIX = ("gc_", "rs_", "rc_")
 
-# (Name, Stunden in Berliner Zeit, Minute, Fundstelle) - APScheduler laeuft in Europe/Berlin (backend/main.py Z. 509)
+# (Name, Stunden in Berliner Zeit, Minute, Fundstelle) - APScheduler laeuft in Europe/Berlin (backend/main.py Z. 505)
 WDH_PLAN = [
-    ("Wetter-Planlauf (alle 3 h, Minute 19)", tuple(range(0, 24, 3)), 19, "backend/main.py Z. 4509 und 2066-2072"),
-    ("Vorberechnung (taeglich 05:30)", (5,), 30, "backend/main.py Z. 4507-4508"),
-    ("Wetterkarte (alle 3 h, Minute 39, dauert ~17-23 min)", tuple(range(0, 24, 3)), 39, "backend/main.py Z. 4510"),
-    ("Entdecken/Scout (taeglich 05:45)", (5,), 45, "backend/main.py Z. 4511"),
-    ("QA-Lauf (taeglich 01:00)", (1,), 0, "backend/main.py Z. 4506"),
+    ("Wetter-Planlauf (alle 3 h, Minute 19)", tuple(range(0, 24, 3)), 19, "backend/main.py Z. 4505 und 2062-2068"),
+    ("Vorberechnung (taeglich 05:30)", (5,), 30, "backend/main.py Z. 4503-4504"),
+    ("Wetterkarte (alle 3 h, Minute 39, dauert ~17-23 min)", tuple(range(0, 24, 3)), 39, "backend/main.py Z. 4506"),
+    ("Entdecken/Scout (taeglich 05:45)", (5,), 45, "backend/main.py Z. 4507"),
+    ("QA-Lauf (taeglich 01:00)", (1,), 0, "backend/main.py Z. 4502"),
 ]
 
 
@@ -764,7 +764,7 @@ def wdh_log_auswerten(text):
     return z
 
 
-WEATHER_RETRY_TRIGGER_NAME = "notbremse-retry"   # backend/main.py Z. 2080
+WEATHER_RETRY_TRIGGER_NAME = "notbremse-retry"   # backend/main.py Z. 2076
 
 
 def wdh_log_zeilen(lg):
@@ -1195,6 +1195,8 @@ B123_DAUER_S = float(os.environ.get("FA_B123_DAUER_S", "600"))
 B123_KONTROLLE = os.environ.get("FA_B123_KONTROLLE") == "1"
 B123_TIMEOUT_S = 60
 B123_PARALLEL_KALENDER = 3          # gleichzeitige Kalender-Abrufe im ersten Takt nach "wieder erreichbar"
+B123_KALENDER_ABSTAND_S = float(os.environ.get("FA_B123_KALENDER_ABSTAND_S", "60"))   # sonst: hoechstens 1 offener Kalender-Abruf, frueheste Wiederholung nach so vielen Sekunden
+B123_LOG_RESERVE_S = 300            # Dienstprotokoll reicht so viele Sekunden vor den Messbeginn zurueck
 B123_PFADE_FEST = ["/health", "/job-status", "/", FEED_PFAD, "/weather-map?hours=72"]   # Statusabfrage, Jobs, Startseite, Feed, Karte
 B123_GEHEIM_NAME = re.compile(r"(PASS|SECRET|TOKEN|KEY|PWD)", re.I)
 B123_GEHEIM_ZUWEISUNG = re.compile(r"(?i)((?:pass\w*|secret\w*|token\w*|api[_-]?key\w*|pwd)\s*[=:]\s*)\S+")
@@ -1243,6 +1245,27 @@ def b123_neustart_urteil(vorher, jetzt):
     return "nein" if vorher == jetzt else "ja"
 
 
+def b123_kalender_erlaubt(jetzt, letzter_start, offen, abstand=None):
+    """Begrenzung der Kalender-Abrufe (ausserhalb des ersten Takts nach "wieder erreichbar"): hoechstens ein Abruf
+    offen und frueheste Wiederholung 'abstand' Sekunden nach dem Start des vorigen. letzter_start None = noch keiner."""
+    if abstand is None:
+        abstand = B123_KALENDER_ABSTAND_S
+    if offen > 0:
+        return False
+    return letzter_start is None or (jetzt - letzter_start) >= abstand
+
+
+def b123_log_skript(verstrichen_s):
+    """Dienstprotokoll-Skript: reicht von 'jetzt minus (seit Modus-Start verstrichene Zeit plus Reserve)' bis jetzt, damit
+    auch ein Neustart (Stopping/Started) mitten im Messlauf sicher enthalten ist (nicht nur ab dem letzten Dienststart)."""
+    vorlauf = int(verstrichen_s) + 1 + B123_LOG_RESERVE_S
+    alt = "$((E - __VORLAUF__))"
+    skript = REMOTE_WDH_LOG
+    if alt in skript:
+        skript = skript.replace(alt, "$(($(date -u +%%s) - %d))" % vorlauf)
+    return skript.replace("__VORLAUF__", str(vorlauf))
+
+
 def b123_messen(pfad, zeile_schreiben):
     t_zeit = jetzt_utc().strftime("%H:%M:%S")
     st, sek, _body, _fehler = http_get(pfad, timeout=B123_TIMEOUT_S)
@@ -1252,6 +1275,7 @@ def b123_messen(pfad, zeile_schreiben):
 
 def bug123():
     import threading
+    t_modus_start = time.monotonic()
     pfad_csv = os.path.join(OUT, "bug123_%s.csv" % stempel())
     sperre = threading.Lock()
     groesste = {}
@@ -1275,8 +1299,17 @@ def bug123():
     stand_start = b123_dienststand_lesen()       # Startzeitpunkt/Hauptprozess des Dienstes vor der Messung (lesendes SSH)
     neustart_urteil = "nicht pruefbar" if stand_start is None else "nein"
     langsam_gemeldet = False
+    kal_offen = [0]                  # gerade offene Kalender-Abrufe (geschuetzt durch "sperre")
+    kal_letzter_start = None         # monotone Zeit des letzten Kalender-Abruf-Starts
     t_ende = time.monotonic() + B123_DAUER_S
     takt = 0
+
+    def kalender_messen(pfad):
+        try:
+            b123_messen(pfad, zeile_schreiben)
+        finally:
+            with sperre:
+                kal_offen[0] -= 1
     try:
         while time.monotonic() < t_ende:
             t0 = time.monotonic()
@@ -1307,12 +1340,26 @@ def bug123():
                 zurueck_gesehen = True
                 burst = B123_PARALLEL_KALENDER
                 print("# %s UTC  Server wieder erreichbar - %d gleichzeitige Kalender-Abrufe" % (jetzt_utc().strftime("%H:%M:%S"), burst))
-            anzahl_kalender = burst if burst else 1
-            ziele = [p for p in B123_PFADE_FEST if p != "/health"] + [kal] * anzahl_kalender
-            for pfad in ziele:
+            with sperre:
+                offen_jetzt = kal_offen[0]
+            if burst:
+                anzahl_kalender = burst
+            elif b123_kalender_erlaubt(t0, kal_letzter_start, offen_jetzt):
+                anzahl_kalender = 1
+            else:
+                anzahl_kalender = 0
+            for pfad in [p for p in B123_PFADE_FEST if p != "/health"]:
                 t = threading.Thread(target=b123_messen, args=(pfad, zeile_schreiben), daemon=True)
                 t.start()
                 threads.append(t)
+            if anzahl_kalender:
+                kal_letzter_start = t0
+                with sperre:
+                    kal_offen[0] += anzahl_kalender
+                for _ in range(anzahl_kalender):
+                    t = threading.Thread(target=kalender_messen, args=(kal,), daemon=True)
+                    t.start()
+                    threads.append(t)
             rest = B123_TAKT_S - (time.monotonic() - t0)
             if rest > 0:
                 time.sleep(rest)
@@ -1323,7 +1370,7 @@ def bug123():
     with sperre:
         datei.close()
     # Dienst-Protokoll (lesendes SSH, mit Zeitstempeln) als Textdatei im Ausgabeordner
-    rc, out, err = wdh_ssh(REMOTE_WDH_LOG.replace("__VORLAUF__", str(WDH_LOG_VORLAUF_S)), timeout=120)
+    rc, out, err = wdh_ssh(b123_log_skript(time.monotonic() - t_modus_start), timeout=120)
     protokoll = b123_geheimnisse_entfernen(out or "") if rc == 0 else \
         b123_geheimnisse_entfernen("Dienst-Protokoll nicht lesbar (SSH-Rueckgabe %s): %s" % (rc, (err or "")[-300:]))
     pfad_log = os.path.join(OUT, "bug123_dienst_protokoll_%s.txt" % stempel())
